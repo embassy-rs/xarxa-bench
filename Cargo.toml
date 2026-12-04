@@ -27,7 +27,7 @@ required-features = ["codesize"]
 
 [features]
 ## the stack under test — only the selected one is compiled at all
-stack-xarxa = ["dep:xarxa"]
+stack-xarxa = ["dep:xarxa", "dep:static_cell"]
 stack-smoltcp = ["dep:smoltcp"]
 stack-lwip = ["dep:lwip-sys"]
 
@@ -154,8 +154,6 @@ bench-ipv6 = []
 # original benchmark always used (both IP families, all three socket kinds, Reno —
 # the one algorithm lwIP has — and ping replies, everything else off), plus the
 # sizing knobs:
-#  * `packet-buf-count-64`: frames come from xarxa's static packet pool, sized to
-#    hold a whole TCP window in each direction (2 x ETH_RING) with room to spare.
 #  * iface/route/neighbor counts sized like smoltcp's own defaults, which is what
 #    the smoltcp build gets. Addresses are 3 rather than 2 because xarxa configures
 #    an IPv6 link-local address of its own on top of the two the benchmark assigns.
@@ -173,7 +171,6 @@ _bench = [
     "raw-ip",
     "tcp-reno",
     "icmp-ping-reply",
-    "xarxa?/packet-buf-count-64",
     "xarxa?/iface-count-1",
     "xarxa?/iface-addr-count-3",
     "xarxa?/route-count-2",
@@ -234,6 +231,7 @@ embassy-time = { path = "../../embassy/embassy-time", features = [
 cortex-m = { version = "0.7.6", features = ["inline-asm", "critical-section-single-core"] }
 cortex-m-rt = "0.7.0"
 critical-section = "1.1"
+static_cell = { version = "2", optional = true }
 vcell = "0.1"
 
 teleprobe-meta = "1.1"
@@ -248,10 +246,10 @@ defmt-rtt = "1.0.0"
 panic-probe = "1.0.0"
 
 # embassy-stm32's ethernet driver speaks xarxa, so it depends on `xarxa-driver` from
-# git. Point that at the local checkout: with two copies of the crate in the graph the
-# fat-LTO link fails on their identical defmt symbols, and the benchmark is about the
+# crates.io. Point that at the local checkout: with two copies of the crate in the graph
+# the fat-LTO link fails on their identical defmt symbols, and the benchmark is about the
 # local stack anyway.
-[patch."https://github.com/embassy-rs/xarxa"]
+[patch.crates-io]
 xarxa-driver = { path = "../xarxa-driver" }
 
 [profile.release]

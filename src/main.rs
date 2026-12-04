@@ -41,7 +41,7 @@ teleprobe_meta::timeout!(60);
 /// allocator: every buffer is a static, and each stack divides the SRAM its own way.
 ///
 ///  * **xarxa** owns its buffers, and they live in its static packet pool (64 x ~1.5 KB
-///    = 97 KB of `.bss`, `packet-buf-count-64` in Cargo.toml): the RX ring's buffers,
+///    = 97 KB of `.bss`, `POOL` in `eth.rs`): the RX ring's buffers,
 ///    every frame in flight on TX, and the queued datagrams. A whole window in each
 ///    direction is 2 x 24 = 48 of them, so 64 leaves room to spare. On top of that, a
 ///    TCP benchmark lends the stack its two ring buffers (36 KB, `bench_xarxa.rs`).

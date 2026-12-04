@@ -28,7 +28,7 @@ pub fn run(device: Ethernet<ETH_TX, ETH_RX>) -> ! {
 
     // Benchmarks don't care about ISN/port unpredictability; a constant seed
     // keeps runs reproducible. Real firmware should seed from the RNG peripheral.
-    let mut stack = Stack::new(0x1234_5678_dead_beef);
+    let mut stack = Stack::new(crate::eth::POOL.take(), 0x1234_5678_dead_beef);
     let iface = stack.add_iface_borrowed(&mut device).unwrap();
     stack
         .iface(iface)
@@ -265,7 +265,7 @@ fn bench(stack: &mut Stack) -> ! {
         }
 
         while let Ok(packet) = socket.recv() {
-            meter.add(packet.payload().len());
+            meter.add(packet.buf.len());
         }
 
         meter.tick();

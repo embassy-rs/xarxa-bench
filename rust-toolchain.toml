@@ -1,0 +1,4 @@
+[toolchain]
+channel = "nightly-2026-11-12"
+components = ["rust-src"]
+targets = ["thumbv7em-none-eabihf"]

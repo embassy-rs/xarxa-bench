@@ -4,7 +4,7 @@
    "ipv4",
    "udp"
   ],
-  "flash": 17016
+  "flash": 17140
  },
  "lwip/client": {
   "features": [
@@ -18,7 +18,7 @@
    "icmp-ping-reply",
    "ipv4-reassembly"
   ],
-  "flash": 38836
+  "flash": 38960
  },
  "lwip/full": {
   "features": [
@@ -38,7 +38,7 @@
    "ipv4-fragmentation",
    "raw-ip"
   ],
-  "flash": 59052
+  "flash": 59176
  },
  "lwip/tcp": {
   "features": [
@@ -48,14 +48,14 @@
    "tcp-listener",
    "tcp-reno"
   ],
-  "flash": 29736
+  "flash": 29864
  },
  "smoltcp/bare": {
   "features": [
    "ipv4",
    "udp"
   ],
-  "flash": 16860
+  "flash": 16984
  },
  "smoltcp/client": {
   "features": [
@@ -69,7 +69,7 @@
    "icmp-ping-reply",
    "ipv4-reassembly"
   ],
-  "flash": 43520
+  "flash": 43640
  },
  "smoltcp/full": {
   "features": [
@@ -89,7 +89,7 @@
    "ipv4-fragmentation",
    "raw-ip"
   ],
-  "flash": 72168
+  "flash": 72288
  },
  "smoltcp/tcp": {
   "features": [
@@ -99,14 +99,14 @@
    "tcp-listener",
    "tcp-reno"
   ],
-  "flash": 29588
+  "flash": 29712
  },
  "xarxa/bare": {
   "features": [
    "ipv4",
    "udp"
   ],
-  "flash": 16268
+  "flash": 16816
  },
  "xarxa/client": {
   "features": [
@@ -120,7 +120,7 @@
    "icmp-ping-reply",
    "ipv4-reassembly"
   ],
-  "flash": 34820
+  "flash": 36128
  },
  "xarxa/full": {
   "features": [
@@ -140,7 +140,7 @@
    "ipv4-fragmentation",
    "raw-ip"
   ],
-  "flash": 54996
+  "flash": 56656
  },
  "xarxa/tcp": {
   "features": [
@@ -150,6 +150,6 @@
    "tcp-listener",
    "tcp-reno"
   ],
-  "flash": 26376
+  "flash": 27840
  }
 }

@@ -1,98 +1,98 @@
 {
  "lwip/tcp-rx/ipv4": {
-  "mbits": 84.884,
+  "mbits": 84.926,
   "shift": 0
  },
  "lwip/tcp-rx/ipv6": {
-  "mbits": 84.066,
+  "mbits": 84.082,
   "shift": 4
  },
  "lwip/tcp-tx/ipv4": {
-  "mbits": 70.849,
+  "mbits": 69.864,
   "shift": 0
  },
  "lwip/tcp-tx/ipv6": {
-  "mbits": 69.787,
-  "shift": 12
+  "mbits": 69.528,
+  "shift": 0
  },
  "lwip/udp-rx/ipv4": {
-  "mbits": 95.709,
+  "mbits": 95.711,
   "shift": 4
  },
  "lwip/udp-rx/ipv6": {
-  "mbits": 94.409,
-  "shift": 4
- },
- "lwip/udp-tx/ipv4": {
-  "mbits": 82.434,
-  "shift": 12
- },
- "lwip/udp-tx/ipv6": {
-  "mbits": 81.271,
-  "shift": 0
- },
- "smoltcp/tcp-rx/ipv4": {
-  "mbits": 66.529,
+  "mbits": 94.404,
   "shift": 8
  },
+ "lwip/udp-tx/ipv4": {
+  "mbits": 82.451,
+  "shift": 0
+ },
+ "lwip/udp-tx/ipv6": {
+  "mbits": 81.741,
+  "shift": 4
+ },
+ "smoltcp/tcp-rx/ipv4": {
+  "mbits": 72.333,
+  "shift": 4
+ },
  "smoltcp/tcp-rx/ipv6": {
-  "mbits": 65.177,
-  "shift": 12
+  "mbits": 69.688,
+  "shift": 4
  },
  "smoltcp/tcp-tx/ipv4": {
-  "mbits": 66.675,
+  "mbits": 66.021,
   "shift": 8
  },
  "smoltcp/tcp-tx/ipv6": {
-  "mbits": 59.726,
+  "mbits": 58.598,
   "shift": 8
  },
  "smoltcp/udp-rx/ipv4": {
-  "mbits": 76.995,
-  "shift": 4
+  "mbits": 73.209,
+  "shift": 0
  },
  "smoltcp/udp-rx/ipv6": {
-  "mbits": 67.692,
-  "shift": 8
+  "mbits": 67.242,
+  "shift": 4
  },
  "smoltcp/udp-tx/ipv4": {
-  "mbits": 75.909,
-  "shift": 12
+  "mbits": 75.048,
+  "shift": 4
  },
  "smoltcp/udp-tx/ipv6": {
-  "mbits": 64.592,
+  "mbits": 62.891,
   "shift": 4
  },
  "xarxa/tcp-rx/ipv4": {
-  "mbits": 94.699,
-  "shift": 0
+  "mbits": 92.286,
+  "shift": 4
  },
  "xarxa/tcp-rx/ipv6": {
-  "mbits": 92.968,
-  "shift": 12
+  "mbits": 92.674,
+  "shift": 4
  },
  "xarxa/tcp-tx/ipv4": {
-  "mbits": 91.85,
-  "shift": 4
- },
- "xarxa/tcp-tx/ipv6": {
-  "mbits": 88.622,
-  "shift": 4
- },
- "xarxa/udp-rx/ipv4": {
-  "mbits": 95.709,
+  "mbits": 86.108,
   "shift": 0
  },
+ "xarxa/tcp-tx/ipv6": {
+  "mbits": 82.092,
+  "shift": 12
+ },
+ "xarxa/udp-rx/ipv4": {
+  "mbits": 95.711,
+  "shift": 4
+ },
  "xarxa/udp-rx/ipv6": {
-  "mbits": 94.409,
+  "mbits": 94.41,
   "shift": 0
  },
  "xarxa/udp-tx/ipv4": {
-  "mbits": 93.909,
-  "shift": 0
+  "mbits": 93.906,
+  "shift": 8
  },
  "xarxa/udp-tx/ipv6": {
-  "mbits": 92.632,
-  "shift": 12
+  "mbits": 92.627,
+  "shift": 4
  }
 }

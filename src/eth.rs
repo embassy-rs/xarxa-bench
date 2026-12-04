@@ -53,14 +53,22 @@ pub const MTU: usize = 1514;
 
 /// What a descriptor points at, on the xarxa side.
 ///
-/// This is xarxa's own `PacketBuf`, because that is the whole point: the buffer the DMA
-/// fills is the buffer the stack owns, so it comes from xarxa's static packet pool and
-/// moves. The other two
+/// This is xarxa's own `DriverBuf`, because that is the whole point: the buffer the DMA
+/// fills is the buffer the stack owns. It comes from the stack's packet pool ([`POOL`]),
+/// handed down with `Driver::rx_give`, and moves. The other two
 /// stacks need no owned type: smoltcp borrows through tokens and lwIP refcounts pbufs
 /// over [`Rings`]' static frame storage, which is what a normal application of either
 /// does.
 #[cfg(feature = "stack-xarxa")]
-type Frame = xarxa::driver::PacketBuf;
+type Frame = xarxa::driver::DriverBuf;
+
+/// The stack's packet pool, which also fills the RX ring. 64 buffers hold a whole TCP
+/// window in each direction (2 x ETH_RING) with room to spare. The STM32
+/// ethernet DMA needs 8-byte aligned buffers, and a buffer size that is a multiple
+/// of the bus width: 1514 rounded up to 8.
+#[cfg(feature = "stack-xarxa")]
+pub static POOL: static_cell::ConstStaticCell<xarxa::StaticPool<1520, 64, 8>> =
+    static_cell::ConstStaticCell::new(xarxa::StaticPool::new());
 
 /// Whether the PHY last reported the link up.
 ///
@@ -81,14 +89,12 @@ pub mod stats {
     pub static RX_BAD: AtomicU32 = AtomicU32::new(0);
     pub static TX_FRAMES: AtomicU32 = AtomicU32::new(0);
     pub static TX_FULL: AtomicU32 = AtomicU32::new(0);
-    /// Frames dropped on receive because the packet pool was empty (xarxa only).
-    pub static RX_NOBUF: AtomicU32 = AtomicU32::new(0);
 }
 
 /// Storage for one frame, in [`Rings`].
 ///
 /// 4-byte aligned, with a size that is `MTU` rounded up to a multiple of 4: this DMA
-/// engine requires both. (xarxa's `PacketBuf` is shaped the same way, so the hardware
+/// engine requires both. (xarxa's `DriverBuf` is shaped the same way, so the hardware
 /// sees the same thing either way.)
 #[cfg(any(feature = "stack-smoltcp", feature = "stack-lwip"))]
 #[repr(C, align(4))]
@@ -275,7 +281,9 @@ impl RDes {
         fence(Ordering::SeqCst);
     }
 
-    fn setup(&self, next: Option<&Self>, buf: &mut [u8]) {
+    /// Chain the descriptor to `next` (or mark it the ring's last), and hand it to
+    /// the DMA with `buf` if there is one. Without a buffer it stays the CPU's.
+    fn setup(&self, next: Option<&Self>, buf: Option<&mut [u8]>) {
         self.rdes0.set(0);
         self.rdes1.set(RXDESC_1_RCH);
         self.rdes4.set(0);
@@ -292,7 +300,9 @@ impl RDes {
             }
         }
 
-        self.set_ready(buf);
+        if let Some(buf) = buf {
+            self.set_ready(buf);
+        }
     }
 }
 
@@ -455,10 +465,17 @@ struct RxRing<const N: usize> {
     desc: &'static mut [RDes; N],
     /// Where the DMA receives into. Owned pool buffers that get handed to the stack and
     /// replaced (xarxa), or static storage that is borrowed and reused (smoltcp, lwIP).
+    /// On xarxa a slot is `None` from when its frame goes up to the stack until the
+    /// stack gives it a fresh buffer with `rx_give`.
     #[cfg(feature = "stack-xarxa")]
     bufs: [Option<Frame>; N],
     #[cfg(any(feature = "stack-smoltcp", feature = "stack-lwip"))]
     bufs: &'static mut [FrameStorage; N],
+    /// Next slot to look at for a missing buffer, and how many slots have none.
+    #[cfg(feature = "stack-xarxa")]
+    fill: usize,
+    #[cfg(feature = "stack-xarxa")]
+    empty: usize,
     /// The custom pbuf wrapping each slot. A raw pointer rather than a reference because
     /// [`RxPbuf::free`] writes through it from inside lwIP, at moments when this ring is
     /// borrowed elsewhere.
@@ -476,9 +493,11 @@ impl<const N: usize> RxRing<N> {
         assert!(N > 1);
 
         #[cfg(feature = "stack-xarxa")]
-        let mut this = Self {
+        let this = Self {
             desc,
             bufs: [const { None }; N],
+            fill: 0,
+            empty: N,
             index: 0,
         };
         #[cfg(feature = "stack-smoltcp")]
@@ -492,17 +511,18 @@ impl<const N: usize> RxRing<N> {
         };
 
         for i in 0..N {
-            #[cfg(feature = "stack-xarxa")]
-            {
-                this.bufs[i] = Some(Frame::try_new().expect("packet pool too small for the RX ring"));
-            }
             // Chain each descriptor to the next; the last one wraps via the ring bit.
             let next: Option<*const RDes> = (i + 1 < N).then(|| &this.desc[i + 1] as *const RDes);
-            let storage = this.slot(i) as *mut [u8];
+            // On xarxa every slot starts out empty, owned by the CPU: the stack fills
+            // them with `rx_give` before the first `receive`.
+            #[cfg(feature = "stack-xarxa")]
+            let storage: Option<*mut [u8]> = None;
+            #[cfg(any(feature = "stack-smoltcp", feature = "stack-lwip"))]
+            let storage = Some(this.slot(i) as *mut [u8]);
             // SAFETY: `next` and `storage` point into `this`, which owns both for as long
             // as the DMA can use them; the two borrows are of disjoint fields.
             unsafe {
-                this.desc[i].setup(next.map(|p| &*p), &mut *storage);
+                this.desc[i].setup(next.map(|p| &*p), storage.map(|s| &mut *s));
             }
         }
 
@@ -555,6 +575,14 @@ impl<const N: usize> RxRing<N> {
                 return None;
             }
 
+            // On xarxa an empty slot's descriptor is the CPU's but holds no frame: its
+            // status is stale, or zero. The ring is starved up to here until the stack
+            // gives it a buffer.
+            #[cfg(feature = "stack-xarxa")]
+            if self.bufs[self.index].is_none() {
+                return None;
+            }
+
             let desc = &self.desc[self.index];
             if !desc.available() {
                 return None;
@@ -589,27 +617,50 @@ impl<const N: usize> RxRing<N> {
         self.demand_poll();
     }
 
-    /// Take the frame at the head of the ring, replacing it with a fresh buffer so the
-    /// descriptor still has somewhere to receive into. This is the owned-buffer path.
+    /// Take the frame at the head of the ring. Its slot stays empty, owned by the CPU,
+    /// until [`give`](Self::give) fills it again. This is the owned-buffer path.
     #[cfg(feature = "stack-xarxa")]
-    fn take(&mut self, len: usize) -> Option<Frame> {
-        let Some(mut fresh) = Frame::try_new() else {
-            // Pool empty: the frame is dropped and the slot keeps the buffer it has,
-            // which is what a driver does when it has nowhere to put a frame.
-            stats::RX_NOBUF.fetch_add(1, Ordering::Relaxed);
-            self.recycle();
-            return None;
-        };
+    fn take(&mut self, len: usize) -> Frame {
         let i = self.index;
         let mut buf = self.bufs[i].take().unwrap();
-        self.desc[i].set_ready(fresh.storage_mut());
-        self.bufs[i] = Some(fresh);
+        self.empty += 1;
         self.index = (i + 1) % N;
-        self.demand_poll();
 
         // The DMA wrote the frame at offset 0, so there is no headroom to skip.
         buf.set_len(len);
-        Some(buf)
+        buf
+    }
+
+    /// How many slots have no buffer. With none in any slot the DMA can't receive
+    /// anything, so the ring is starved.
+    #[cfg(feature = "stack-xarxa")]
+    fn wanted(&self) -> xarxa::driver::RxWanted {
+        let mut wanted = xarxa::driver::RxWanted::default();
+        wanted.count = self.empty;
+        wanted.starved = self.empty == N;
+        wanted
+    }
+
+    /// Give a buffer to the next empty slot and hand it to the DMA.
+    #[cfg(feature = "stack-xarxa")]
+    fn give(&mut self, mut buf: Frame) {
+        if self.empty == 0 {
+            // Not asked for: dropping it gives it back to the pool.
+            return;
+        }
+        let i = loop {
+            let i = self.fill;
+            self.fill = (i + 1) % N;
+            if self.bufs[i].is_none() {
+                break i;
+            }
+        };
+        // The slots fill in ring order behind the head, so the DMA, which is suspended
+        // at the first slot that had no buffer, finds them in order.
+        self.desc[i].set_ready(buf.storage_mut());
+        self.bufs[i] = Some(buf);
+        self.empty -= 1;
+        self.demand_poll();
     }
 
     /// Wrap the frame at the head of the ring in a custom pbuf and advance.
@@ -841,9 +892,9 @@ impl<const N: usize> TxRing<N> {
 
 /// STM32F429 ethernet driver.
 ///
-/// `TX` and `RX` are the ring depths. Each RX slot holds a [`PacketBuf`] for the whole
-/// life of the driver (the DMA needs somewhere to put the next frame), so the RX ring
-/// permanently costs `RX` buffers out of the heap.
+/// `TX` and `RX` are the ring depths. On xarxa each RX slot holds a `DriverBuf` from the
+/// stack's pool whenever it is armed (the DMA needs somewhere to put the next frame),
+/// so the RX ring keeps up to `RX` of the pool's buffers.
 pub struct Ethernet<const TX: usize, const RX: usize> {
     _peri: Peri<'static, peripherals::ETH>,
     _pins: [Flex<'static>; 9],
@@ -925,7 +976,7 @@ impl<const TX: usize, const RX: usize> Ethernet<TX, RX> {
             // length-field frames (length <= 1500); CSTF is what strips the FCS off
             // EtherType frames, which is everything we actually care about. Without it
             // the reported frame length includes the 4-byte FCS, and a full 1514-byte
-            // frame no longer fits in a `PacketBuf`.
+            // frame no longer fits in a pool buffer.
             w.set_apcs(Apcs::Strip);
             w.set_cstf(true);
             w.set_fes(Fes::Fes100); // 100 Mbps
@@ -1021,7 +1072,7 @@ impl<const TX: usize, const RX: usize> Ethernet<TX, RX> {
             w.set_mr(reg);
             w.set_mw(Mw::Read);
             // HCLK is 180 MHz (see `rcc_config`), so divide by 102 for a ~1.8 MHz MDC.
-            w.set_cr(Cr::Cr150168);
+            w.set_cr(Cr::Div102);
             w.set_mb(MbProgress::Busy);
         });
         while mac.macmiiar().read().mb() == MbProgress::Busy {}
@@ -1035,7 +1086,7 @@ impl<const TX: usize, const RX: usize> Ethernet<TX, RX> {
             w.set_pa(phy_addr);
             w.set_mr(reg);
             w.set_mw(Mw::Write);
-            w.set_cr(Cr::Cr150168);
+            w.set_cr(Cr::Div102);
             w.set_mb(MbProgress::Busy);
         });
         while mac.macmiiar().read().mb() == MbProgress::Busy {}
@@ -1154,10 +1205,19 @@ impl<const TX: usize, const RX: usize> xarxa::driver::Driver for Ethernet<TX, RX
         }
     }
 
-    fn receive(&mut self) -> Option<xarxa::driver::PacketBuf> {
+    // The stack refills the ring: each slot whose frame went up asks for a buffer.
+    fn rx_wanted(&mut self) -> xarxa::driver::RxWanted {
+        self.rx.wanted()
+    }
+
+    fn rx_give(&mut self, buf: xarxa::driver::DriverBuf) {
+        self.rx.give(buf);
+    }
+
+    fn receive(&mut self) -> Option<xarxa::driver::DriverBuf> {
         self.poll_link();
         let len = self.rx.peek()?;
-        self.rx.take(len)
+        Some(self.rx.take(len))
     }
 
     fn can_transmit(&mut self) -> bool {
@@ -1171,7 +1231,7 @@ impl<const TX: usize, const RX: usize> xarxa::driver::Driver for Ethernet<TX, RX
         available
     }
 
-    fn transmit(&mut self, buf: xarxa::driver::PacketBuf) -> Result<(), xarxa::driver::PacketBuf> {
+    fn transmit(&mut self, buf: xarxa::driver::DriverBuf) -> Result<(), xarxa::driver::DriverBuf> {
         if !self.tx.available() {
             // Cannot happen after `can_transmit`, which the stack asks first: a frame
             // the stack sends without asking (a reply, a solicitation) is best-effort.

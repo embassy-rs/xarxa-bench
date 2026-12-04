@@ -40,7 +40,7 @@ const SERVER_ADDR: IpAddr = IpAddr::v6(
 // `device` is lent to the stack, so it must outlive it: taking it `mut` in the
 // signature rather than rebinding it in the body keeps it out of a local slot.
 pub fn run(mut device: Ethernet<ETH_TX, ETH_RX>) -> ! {
-    let mut stack = Stack::new(SEED);
+    let mut stack = Stack::new(crate::eth::POOL.take(), SEED);
     let iface = stack.add_iface_borrowed(&mut device).unwrap();
 
     // Static addresses and default routes, per enabled family.
@@ -238,7 +238,7 @@ pub fn run(mut device: Ethernet<ETH_TX, ETH_RX>) -> ! {
                 let _ = socket.take_icmp_error();
             }
             while let Ok(packet) = socket.recv() {
-                let mut meta = packet.meta();
+                let mut meta = packet.meta;
                 // Echo back to the sender, letting the stack pick the source.
                 meta.local_addr = None;
                 #[cfg(feature = "packetmeta-id")]
@@ -250,7 +250,7 @@ pub fn run(mut device: Ethernet<ETH_TX, ETH_RX>) -> ! {
                     let _ = meta.meta.timestamp;
                     meta.meta.request_timestamp = true;
                 }
-                let _ = socket.send_slice(packet.payload(), meta);
+                let _ = socket.send_slice(&packet.buf, meta);
             }
         }
 
